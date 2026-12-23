@@ -57,8 +57,16 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:none;border:2px 
 #brief .fine{font-size:13px;opacity:.75;border-top:1px solid rgba(255,255,255,.15);padding-top:10px}
 #land{left:12px;top:168px;font-size:14px;min-width:240px;max-width:330px}
 #land .lrow{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pick{pointer-events:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);max-height:86vh;overflow:auto;padding:14px}
+#pick button{display:block;width:100%;text-align:left;font:700 17px Rajdhani,sans-serif;padding:8px 12px;margin:6px 0;min-height:44px}
+#pick button.wild{background:#ffc04a;box-shadow:0 4px 0 #8a6516}
+#pick #pickX{text-align:center}
 .ok{color:#7dff6a}.bad{color:var(--red)}
-.val.ok{color:#7dff6a}
+.val#pick{pointer-events:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92vw);max-height:86vh;overflow:auto;padding:14px}
+#pick button{display:block;width:100%;text-align:left;font:700 17px Rajdhani,sans-serif;padding:8px 12px;margin:6px 0;min-height:44px}
+#pick button.wild{background:#ffc04a;box-shadow:0 4px 0 #8a6516}
+#pick #pickX{text-align:center}
+.ok{color:#7dff6a}
 #hint{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:rgba(10,18,8,.6);border-radius:6px;padding:4px 12px;font-size:16px;text-shadow:0 1px 2px #000;white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}
 .coarse #hint{bottom:216px}
 #touch{display:none}
@@ -99,6 +107,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:none;border:2px 
     <div id="bombRow"><div class="lab" style="margin-top:4px">Bombs</div><div id="bombs"></div></div>
   </div>
   <div class="panel" id="land" hidden></div>
+  <div class="panel" id="pick" hidden role="dialog" aria-label="Choose a base to land at"><div class="lab">Choose where to land (game paused)</div><div id="pickList"></div><button id="pickX" class="ghost">Cancel</button></div>
   <div id="hint" hidden></div>
   <div class="panel" id="hpw"><span class="lab" id="hpl">Hull integrity</span><div class="bar"><i id="hp"></i></div></div>
   <div id="warn"></div>
@@ -124,7 +133,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:none;border:2px 
       <span><kbd>Space</kbd></span><span>Guns: aim the green circle; a yellow box means it's locked</span>
       <span><kbd>B</kbd></span><span>Drop a bomb (follow the red ground ring). In a tank: guided missile</span>
       <span><kbd>G</kbd></span><span>Landing gear up or down</span>
-      <span><kbd>L</kbd></span><span>Auto-land: flies you to the nearest airbase and lands (press again to cancel)</span>
+      <span><kbd>L</kbd></span><span>Auto-land: pick any airbase (or the tiger and elephant airstrips) and the plane lands itself</span>
       <span><kbd>J</kbd></span><span>Eject: an escape plane picks you up</span>
       <span><kbd>T</kbd></span><span>At an airbase: switch between your aircraft and the tank</span>
       <span><kbd>C</kbd><kbd>M</kbd><kbd>P</kbd></span><span>Camera · map / radar · pause</span>
@@ -142,6 +151,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:none;border:2px 
       <li><b>Destroy Black Talon positions</b> (red markers): tanks, flak guns and fuel depots. Clear 5 waves to win.</li>
       <li><b>Shoot down Talon jets</b> (yellow markers). They won't follow you near an Indian airbase.</li>
       <li><b>Land at an Indian airbase</b> (green markers) to repair and re-arm: line up with the runway, lower the gear (G, or GEAR on touch screens), follow the landing panel and touch down gently.</li>
+      <li><b>Visit the animals:</b> land at Ranthambore Airstrip to see the tigers, or Corbett Airstrip for the elephants. Press L (LAND on touch screens) to pick a base and land automatically.</li>
       <li><b>Switch to a tank</b> at any airbase with T (the TANK button). Its guided missiles lock on by themselves.</li>
       <li><b>In trouble?</b> Eject with J (EJECT on touch screens). An emergency escape plane picks you up (2 per sortie, refilled at any base).</li>
     </ul>
@@ -302,8 +312,8 @@ const CITIES=[['New Delhi',77.2,28.6,1,1],['Mumbai',72.88,19.07,1,1],['Kolkata',
   .map(([n,lo,la,s,big])=>{const[x,z]=toW(lo,la);return{n,x,z,s,big,base:CITYBASE[n]||10}});
 /* Indian Air Force airbases: runways run east-west */
 /* spaced so their flattened areas never overlap on this compressed map */
-const BASES=[['Jaisalmer AFS',70.86,26.89],['Deesa AFS',72.2,24.27],['Suratgarh AFS',73.9,29.4],['Agra AFS',78.2,27.16]]
-  .map(([name,lo,la])=>{const[x,z]=toW(lo,la);return{name,x,z,L:1600,W:50,ax:900,az:280,h:0}});
+const BASES=[['Jaisalmer AFS',70.86,26.89],['Deesa AFS',72.2,24.27],['Suratgarh AFS',73.9,29.4],['Agra AFS',78.2,27.16],['Ranthambore Airstrip',77.3,25.0,'Tigers'],['Corbett Airstrip',79.0,29.5,'Elephants']]
+  .map(([name,lo,la,animals])=>{const[x,z]=toW(lo,la);return{name,x,z,L:1600,W:50,ax:900,az:280,h:0,animals}});
 
 function segD(px,pz,ax,az,bx,bz){const dx=bx-ax,dz=bz-az,l=dx*dx+dz*dz;let t=l?((px-ax)*dx+(pz-az)*dz)/l:0;t=t<0?0:t>1?1:t;const ex=ax+dx*t-px,ez=az+dz*t-pz;return Math.sqrt(ex*ex+ez*ez)}
 function distPL(x,z,p,closed){let m=1e9;const n=p.length;for(let i=0;i<n-1;i++){const d=segD(x,z,p[i][0],p[i][1],p[i+1][0],p[i+1][1]);if(d<m)m=d}if(closed){const d=segD(x,z,p[n-1][0],p[n-1][1],p[0][0],p[0][1]);if(d<m)m=d}return m}
@@ -600,7 +610,7 @@ function mkAnimal(type){
   if(d.belly){const bl=new THREE.Mesh(new THREE.BoxGeometry(d.body[0]*1.01,d.body[1]*.3,d.body[2]*.9),std(d.belly,{metalness:0}));bl.position.y=d.legH+d.body[1]*.15;g.add(bl)}
   d.extra(g,M);g.scale.setScalar(k);return g;
 }
-const HERDS=[['Elephants','elephant',78.8,29.5,6],['Blackbuck','buck',73.1,26.1,10],['Great Indian Bustards','bird',70.95,26.75,8],['Tigers','tiger',76.45,26.02,3],['Snow leopards','leopard',77.6,33.4,2]]
+const HERDS=[['Elephants','elephant',79.0,30.15,6],['Blackbuck','buck',73.1,26.1,10],['Great Indian Bustards','bird',70.95,26.75,8],['Tigers','tiger',77.3,25.65,4],['Snow leopards','leopard',77.6,33.4,2]]
   .map(([name,type,lo,la,n])=>{const[x,z]=toW(lo,la);const a=[];for(let i=0;i<n;i++){const g=mkAnimal(type);const p={g,x:x+rnd(-40,40),z:z+rnd(-40,40),hd:rnd(0,6.28),t:rnd(0,4),spd:0};a.push(p);scene.add(g)}return{name,x,z,a}});
 
 /* waving national flags on tall poles */
@@ -948,6 +958,7 @@ addEventListener('keydown',e=>{
   keys[e.code]=true;
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
+  if(picking){const n=+e.code.replace('Digit','');if(n>=1&&n<=picking.length){const b=picking[n-1];closePicker();autoLand(b)}else if(e.code==='Escape'||e.code==='KeyL')closePicker();return}
   if(e.code==='KeyC')camMode=(camMode+1)%3;
   if(e.code==='KeyM')mapZoom=!mapZoom;
   if(e.code==='KeyP'&&state==='play')paused=!paused,say(paused?'Paused':'',paused?999:.1);
@@ -956,7 +967,7 @@ addEventListener('keydown',e=>{
     if(e.code==='KeyG')toggleGear();
     if(e.code==='KeyJ')eject(false);
     if(e.code==='KeyT')swapVehicle();
-    if(e.code==='KeyL')autoLand();
+    if(e.code==='KeyL')openPicker();
   }
   if(e.code==='Enter'&&state==='menu'){if(!$('brief').hidden)$('go').click();else if($('menu').style.display!=='none'&&!$('start').disabled)$('start').click()}
 });
@@ -970,7 +981,7 @@ const joy={x:0,y:0,id:null},tb={};
   st.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)mv(e)});
   const end=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;nub.style.transform=''}};
   st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end);
-  const once={land:()=>autoLand(),cam:()=>camMode=(camMode+1)%3,gear:()=>toggleGear(),eject:()=>eject(false),swap:()=>swapVehicle()};
+  const once={land:()=>openPicker(),cam:()=>camMode=(camMode+1)%3,gear:()=>toggleGear(),eject:()=>eject(false),swap:()=>swapVehicle()};
   for(const [id,k] of[['tFire','fire'],['tBomb','bomb'],['tUp','up'],['tDn','dn'],['tCam','cam'],['tGear','gear'],['tEject','eject'],['tSwap','swap'],['tLand','land']]){
     const el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();tb[k]=true;if(once[k]&&state==='play')once[k]()});
     for(const ev of['pointerup','pointercancel','pointerleave'])el.addEventListener(ev,()=>tb[k]=false);
@@ -1047,7 +1058,7 @@ function service(b){
     P.pos.y=hAt(P.pos.x,P.pos.z)+VEH.jet.gearH;jetG.position.copy(P.pos);jetG.quaternion.copy(P.q);
   }
   P.maxHp=VEH[P.kind].hp;P.hp=P.maxHp;P.bombs=12;P.escapes=2;P.missiles=8;P.serviced=true;
-  say((swapped?'A fresh F-35 is ready! ':'')+'Repaired and re-armed at '+b.name+'. '+KB('Press T','Tap TANK')+' for the tank',5);
+  say((b.animals?b.animals+' are roaming just north of the runway — take the tank to see them up close! ':'')+(swapped?'A fresh F-35 is ready! ':'')+'Repaired and re-armed at '+b.name+'. '+KB('Press T','Tap TANK')+' for the tank',5);
 }
 function tankDestroyed(){
   const P=player,t=P.drive;t.dead=true;t.hp=0;t.speed=0;
@@ -1291,12 +1302,23 @@ function updateTank(dt){
   if(P.hp<=0)tankDestroyed();
 }
 
+let picking=null;
+function openPicker(){
+  const P=player;
+  if(state!=='play'||P.mode!=='air'||P.onGround||P.auto)return autoLand();
+  const list=BASES.map(b=>({b,d:baseDist(b,P.pos)})).sort((a,c)=>a.d-c.d);picking=list.map(o=>o.b);
+  $('pickList').innerHTML=list.map((o,k)=>`<button data-k="${k}" class="${o.b.animals?'wild':''}">${k+1}. ${o.b.name} · ${km(o.d)}${o.b.animals?' · see the '+o.b.animals.toLowerCase():''}</button>`).join('');
+  paused=true;$('pick').hidden=false;$('pickList').querySelector('button').focus();
+}
+function closePicker(){$('pick').hidden=true;picking=null;paused=false}
+$('pickList').addEventListener('click',e=>{const k=e.target.closest('button')?.dataset.k;if(k==null||!picking)return;const b=picking[+k];closePicker();autoLand(b)});
+$('pickX').addEventListener('click',closePicker);
 /* ---------- auto-land (L): fly a smooth path to the nearest runway and touch down ---------- */
-function autoLand(){
+function autoLand(target){
   const P=player;if(state!=='play'||P.mode!=='air')return;
   if(P.onGround){say('Already on the ground',1.4);return}
   if(P.auto){P.auto=null;say('Auto-land cancelled — you have control',2);return}
-  axes(P.q);const b=nearestBase(P.pos),V=VEH[P.kind],dir=P.pos.x>b.x?-1:1,thrX=b.x-dir*b.L/2;
+  axes(P.q);const b=target||nearestBase(P.pos),V=VEH[P.kind],dir=P.pos.x>b.x?-1:1,thrX=b.x-dir*b.L/2;
   const touch=new THREE.Vector3(thrX+dir*300,b.h+V.gearH,b.z),fin=new THREE.Vector3(thrX-dir*2500,b.h+V.gearH+131,b.z),d=new THREE.Vector3(dir,0,0);
   const L1=Math.max(400,P.pos.distanceTo(fin)/3),c1=P.pos.clone().addScaledVector(fwd,L1),c2=fin.clone().addScaledVector(d,-L1),pts=[];
   for(let i=0;i<=80;i++){const t=i/80,u=1-t,p=P.pos.clone().multiplyScalar(u*u*u).addScaledVector(c1,3*u*u*t).addScaledVector(c2,3*u*t*t).addScaledVector(fin,t*t*t);p.y=Math.max(p.y,gAt(p.x,p.z)+60);pts.push(p)}
@@ -1304,11 +1326,12 @@ function autoLand(){
   const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1]));
   P.auto={pts,cum,s:0,finS:cum[80],roll:0,yaw:Math.atan2(-fwd.x,-fwd.z),b};
   if(P.kind==='jet')P.gearDown=true;
-  say('Auto-land: heading for '+b.name+' (press '+KB('L','LAND')+' again to cancel)',3.5);
+  say('Auto-land: heading for '+b.name+(b.animals?' to see the '+b.animals.toLowerCase():'')+' (press '+KB('L','LAND')+' again to cancel)',3.5);
 }
 function flyAuto(dt,V){
   const P=player,A=P.auto,tot=A.cum[A.cum.length-1];
-  const want=A.s<A.finS?Math.min(160,V.max*.7):Math.min(72,V.vland*.8);P.speed+=clamp(want-P.speed,-25*dt,15*dt);P.thr=A.s<A.finS?.6:.25;
+  /* R/F throttle still sets the cruise speed; the final approach is slowed to a safe landing speed */
+  const cruise=Math.min(V.max*.85,(P.kind==='jet'?90:50)+P.thr*(P.kind==='jet'?230:100)),want=A.s<A.finS?cruise:Math.min(cruise,72,V.vland*.8);P.speed+=clamp(want-P.speed,-25*dt,15*dt);
   A.s=Math.min(tot,A.s+P.speed*dt);
   let i=1;while(i<A.cum.length-1&&A.cum[i]<A.s)i++;
   const a=A.pts[i-1],c=A.pts[i],t=clamp((A.s-A.cum[i-1])/Math.max(1e-6,A.cum[i]-A.cum[i-1]),0,1);
