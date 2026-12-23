@@ -110,7 +110,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:none;border:2px 
   <div class="tb" id="tBomb" style="right:112px;bottom:40px">BOMB</div>
   <div class="tb" id="tUp" style="right:24px;bottom:24px;width:52px;height:52px">THR+</div>
   <div class="tb" id="tDn" style="right:190px;bottom:24px;width:52px;height:52px">THR−</div>
-  <div id="tRow"><div class="tb" id="tCam">CAM</div><div class="tb" id="tGear">GEAR</div><div class="tb" id="tSwap">TANK</div><div class="tb" id="tEject" style="border-color:var(--red)">EJECT</div></div>
+  <div id="tRow"><div class="tb" id="tCam">CAM</div><div class="tb" id="tGear">GEAR</div><div class="tb" id="tSwap">TANK</div><div class="tb" id="tLand">LAND</div><div class="tb" id="tEject" style="border-color:var(--red)">EJECT</div></div>
 </div>
 <div id="menu">
   <div class="box" id="mainBox">
@@ -124,6 +124,7 @@ button.ghost{background:transparent;color:var(--ink);box-shadow:none;border:2px 
       <span><kbd>Space</kbd></span><span>Guns: aim the green circle; a yellow box means it's locked</span>
       <span><kbd>B</kbd></span><span>Drop a bomb (follow the red ground ring). In a tank: guided missile</span>
       <span><kbd>G</kbd></span><span>Landing gear up or down</span>
+      <span><kbd>L</kbd></span><span>Auto-land: flies you to the nearest airbase and lands (press again to cancel)</span>
       <span><kbd>J</kbd></span><span>Eject: an escape plane picks you up</span>
       <span><kbd>T</kbd></span><span>At an airbase: switch between your aircraft and the tank</span>
       <span><kbd>C</kbd><kbd>M</kbd><kbd>P</kbd></span><span>Camera · map / radar · pause</span>
@@ -781,7 +782,7 @@ function startWave(n){
 function resetPlayer(start='fly'){
   wrecks.forEach(w=>scene.remove(w.g));wrecks=[];
   const P=player;
-  Object.assign(P,{g:jetG,kind:'jet',mode:'air',speed:190,thr:.72,hp:100,maxHp:100,bombs:12,alive:true,gearT:0,gearDown:false,onGround:false,escapes:2,missiles:8,dmgT:9,serviced:true,drive:null,parked:null,chute:null,endReason:''});
+  Object.assign(P,{g:jetG,kind:'jet',mode:'air',speed:190,thr:.72,hp:100,maxHp:100,bombs:12,alive:true,gearT:0,gearDown:false,onGround:false,escapes:2,missiles:8,dmgT:9,serviced:true,drive:null,parked:null,chute:null,endReason:'',auto:null});
   jetG.visible=true;escG.visible=false;paraG.visible=false;setGear(jetG,0);
   resetTanks();
   const b=BASES[0];
@@ -955,6 +956,7 @@ addEventListener('keydown',e=>{
     if(e.code==='KeyG')toggleGear();
     if(e.code==='KeyJ')eject(false);
     if(e.code==='KeyT')swapVehicle();
+    if(e.code==='KeyL')autoLand();
   }
   if(e.code==='Enter'&&state==='menu'){if(!$('brief').hidden)$('go').click();else if($('menu').style.display!=='none'&&!$('start').disabled)$('start').click()}
 });
@@ -968,8 +970,8 @@ const joy={x:0,y:0,id:null},tb={};
   st.addEventListener('pointermove',e=>{if(e.pointerId===joy.id)mv(e)});
   const end=e=>{if(e.pointerId===joy.id){joy.id=null;joy.x=joy.y=0;nub.style.transform=''}};
   st.addEventListener('pointerup',end);st.addEventListener('pointercancel',end);
-  const once={cam:()=>camMode=(camMode+1)%3,gear:()=>toggleGear(),eject:()=>eject(false),swap:()=>swapVehicle()};
-  for(const [id,k] of[['tFire','fire'],['tBomb','bomb'],['tUp','up'],['tDn','dn'],['tCam','cam'],['tGear','gear'],['tEject','eject'],['tSwap','swap']]){
+  const once={land:()=>autoLand(),cam:()=>camMode=(camMode+1)%3,gear:()=>toggleGear(),eject:()=>eject(false),swap:()=>swapVehicle()};
+  for(const [id,k] of[['tFire','fire'],['tBomb','bomb'],['tUp','up'],['tDn','dn'],['tCam','cam'],['tGear','gear'],['tEject','eject'],['tSwap','swap'],['tLand','land']]){
     const el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();tb[k]=true;if(once[k]&&state==='play')once[k]()});
     for(const ev of['pointerup','pointercancel','pointerleave'])el.addEventListener(ev,()=>tb[k]=false);
   }
@@ -996,7 +998,7 @@ function startChute(from,vel){
 }
 function eject(auto){
   const P=player;if(P.mode!=='air'||!P.alive||state!=='play')return;
-  axes(P.q);
+  P.auto=null;axes(P.q);
   if(!auto)makeWreck(P.g,P.vel,P.onGround);
   else P.g.visible=false;
   startChute(P.pos.clone().addScaledVector(upv,3).setY(Math.max(P.pos.y+3,gAt(P.pos.x,P.pos.z)+4)),P.vel.clone().multiplyScalar(auto?.15:.35).addScaledVector(upv,auto?20:30).add(new THREE.Vector3(0,auto?18:0,0)));
@@ -1005,7 +1007,7 @@ function eject(auto){
 }
 function spawnEscape(at){
   const P=player,b=nearestBase(at);P.escapes--;
-  Object.assign(P,{kind:'esc',g:escG,mode:'air',onGround:false,speed:78,thr:.85,hp:VEH.esc.hp,maxHp:VEH.esc.hp,chute:null,drive:null,dmgT:9,serviced:true});
+  Object.assign(P,{auto:null,kind:'esc',g:escG,mode:'air',onGround:false,speed:78,thr:.85,hp:VEH.esc.hp,maxHp:VEH.esc.hp,chute:null,drive:null,dmgT:9,serviced:true});
   escG.visible=true;jetG.visible=false;paraG.visible=false;
   P.pos.set(at.x,Math.max(at.y,gAt(at.x,at.z)+220),at.z);
   P.yaw=Math.atan2(-(b.x-at.x),-(b.z-at.z));P.q.setFromEuler(new THREE.Euler(0,P.yaw,0));axes(P.q);P.vel.copy(fwd).multiplyScalar(P.speed);
@@ -1106,6 +1108,7 @@ function updatePlayer(dt){
   const k=Math.min(1,dt*4.5);ctl.p+=(pin-ctl.p)*k;ctl.r+=(rin-ctl.r)*k;ctl.y+=(yin-ctl.y)*k;
   if(P.kind==='jet'){P.gearT=clamp(P.gearT+(P.gearDown?1:-1)*dt*.6,0,1);setGear(P.g,P.gearT)}
   if(P.onGround){if(updateGround(dt,pin,rin,yin,V)===false)return}
+  else if(P.auto)flyAuto(dt,V);
   else{
     const auth=clamp(P.speed/V.auth,.25,1.25);
     rot(X,ctl.p*1.25*auth*dt);rot(Z,ctl.r*2.4*auth*dt);rot(Y,ctl.y*.45*auth*dt);
@@ -1157,6 +1160,7 @@ function updatePlayer(dt){
     }
   }
   if(P.onGround||state!=='play')return;
+  if(P.auto){if(P.hp<=0){P.auto=null;crash('Your aircraft was shot down')}return}
   /* touchdown or crash */
   const gh=hAt(P.pos.x,P.pos.z),gnd=Math.max(gh,0),gearOK=gearReady();
   if(P.pos.y-(gearOK?V.gearH:V.belly)<=gnd){
@@ -1287,6 +1291,35 @@ function updateTank(dt){
   if(P.hp<=0)tankDestroyed();
 }
 
+/* ---------- auto-land (L): fly a smooth path to the nearest runway and touch down ---------- */
+function autoLand(){
+  const P=player;if(state!=='play'||P.mode!=='air')return;
+  if(P.onGround){say('Already on the ground',1.4);return}
+  if(P.auto){P.auto=null;say('Auto-land cancelled — you have control',2);return}
+  axes(P.q);const b=nearestBase(P.pos),V=VEH[P.kind],dir=P.pos.x>b.x?-1:1,thrX=b.x-dir*b.L/2;
+  const touch=new THREE.Vector3(thrX+dir*300,b.h+V.gearH,b.z),fin=new THREE.Vector3(thrX-dir*2500,b.h+V.gearH+131,b.z),d=new THREE.Vector3(dir,0,0);
+  const L1=Math.max(400,P.pos.distanceTo(fin)/3),c1=P.pos.clone().addScaledVector(fwd,L1),c2=fin.clone().addScaledVector(d,-L1),pts=[];
+  for(let i=0;i<=80;i++){const t=i/80,u=1-t,p=P.pos.clone().multiplyScalar(u*u*u).addScaledVector(c1,3*u*u*t).addScaledVector(c2,3*u*t*t).addScaledVector(fin,t*t*t);p.y=Math.max(p.y,gAt(p.x,p.z)+60);pts.push(p)}
+  for(let i=1;i<=30;i++){const p=fin.clone().lerp(touch,i/30);if(p.distanceTo(touch)>400)p.y=Math.max(p.y,gAt(p.x,p.z)+40);pts.push(p)}
+  const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1]));
+  P.auto={pts,cum,s:0,finS:cum[80],roll:0,yaw:Math.atan2(-fwd.x,-fwd.z),b};
+  if(P.kind==='jet')P.gearDown=true;
+  say('Auto-land: heading for '+b.name+' (press '+KB('L','LAND')+' again to cancel)',3.5);
+}
+function flyAuto(dt,V){
+  const P=player,A=P.auto,tot=A.cum[A.cum.length-1];
+  const want=A.s<A.finS?Math.min(160,V.max*.7):Math.min(72,V.vland*.8);P.speed+=clamp(want-P.speed,-25*dt,15*dt);P.thr=A.s<A.finS?.6:.25;
+  A.s=Math.min(tot,A.s+P.speed*dt);
+  let i=1;while(i<A.cum.length-1&&A.cum[i]<A.s)i++;
+  const a=A.pts[i-1],c=A.pts[i],t=clamp((A.s-A.cum[i-1])/Math.max(1e-6,A.cum[i]-A.cum[i-1]),0,1);
+  P.pos.copy(a).lerp(c,t);
+  const tan=c.clone().sub(a).normalize();
+  const yaw=Math.atan2(-tan.x,-tan.z),dy=((yaw-A.yaw+Math.PI*3)%(Math.PI*2))-Math.PI;A.yaw=yaw;
+  A.roll+=(clamp(dy/Math.max(dt,1e-4)*1.5,-.8,.8)-A.roll)*Math.min(1,dt*3);
+  mtx.lookAt(P.pos,P.pos.clone().add(tan),UP);P.q.setFromRotationMatrix(mtx).multiply(qR.setFromAxisAngle(ZAX,A.roll));axes(P.q);
+  P.vel.copy(tan).multiplyScalar(P.speed);
+  if(A.s>=tot){P.auto=null;P.gearT=1;P.thr=0;if(P.kind==='jet')setGear(P.g,1);touchdown(runwayAt(P.pos.x,P.pos.z),2.2,V)}
+}
 /* ---------- world update ---------- */
 function impactPoint(){
   const p=player.pos.clone().addScaledVector(upv,-1.2),v=player.vel.clone().addScaledVector(upv,-3),dt=.05;
@@ -1611,6 +1644,7 @@ function updateDom(){
   if(tank){const dj=P.parked?P.parked.pos.distanceTo(P.drive.pos):1e9;hint=dj<90?KB('Press T','Tap JET')+' to board your aircraft':''}
   else if(P.mode==='chute')hint=P.escapes>0?'Escape plane on its way…':'No escape planes left — drifting down';
   else if(P.onGround)hint=P.speed<3&&inBaseArea(P.pos.x,P.pos.z)?KB('T: drive the tank · R: throttle up, then hold S','TANK: drive the tank · THR+, then pull the stick back')+' above '+Math.round(V.vr*3.6)+' km/h to take off':P.thr>.05?KB('Throttle to 0 (F) to brake','THR− to 0 to brake'):'Braking';
+  else if(P.auto)hint='Auto-land in progress — '+KB('L','LAND')+' to cancel';
   else if(P.hp<P.maxHp*.35)hint='Badly damaged — '+KB('press J','tap EJECT')+' to eject'+(P.escapes?'':' (no escape planes left)');
   if(P.mode==='air'&&!P.onGround&&state==='play'){
     const gh=gAt(P.pos.x,P.pos.z),edge=Math.max(Math.abs(P.pos.x),Math.abs(P.pos.z));
